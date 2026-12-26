@@ -5,7 +5,7 @@ from . import chains
 from .graph import solve
 import re
 from .events import EventGraph, Mention, to_json
-from .relations import Evidence
+from .relations import Evidence, NONCURRENT, RISK
 from . import subjects, columns, positions, actions
 from .audit import norm
 
@@ -19,13 +19,28 @@ EDGE_MODAL = re.compile(
     r"若|如|仅在|须待|后方可|后方能|条件暂缓|仅作.{0,8}参考|仅供参考|仅.{0,8}对比|"
     r"旧台账|草案|预案|建议|计划(?=[一-鿿])|仅登记|暂不|暂缓执行|不采用|不予执行"
 )
-STATUS_MODAL = re.compile(MODAL.pattern.replace("|已登记", "") + r"|停用|作废|失效|撤销")
+DENIED = re.compile(
+    r"严禁|禁止|禁用|不得|切勿|驳回|拒绝|否决|退回|取消|废止|作废|失效|无效|停用|暂停|中止|终止|排除|不予|不同意|不批准|撤销"
+    r"|(?:未|待|不|暂缓)(?:生效|批准|核准|有效|启用|确认|通过|执行)"
+)
+STATUS_MODAL = re.compile(MODAL.pattern.replace("|已登记", "") + "|" + DENIED.pattern)
+AUTHORIZED = re.compile(r"(?:已|正式|准予|明确)*(?:生效|批准|核准|有效|启用|确认|通过|执行)+")
 REGISTER_STATUS_WHITELIST = re.compile(
-    r"^(?:仅登记(?:[（(]未核准[）)])?|已登记|初始登记|登记未核准)$"
+    r"^(?:仅登记(?:[（(]未核准[）)])?|已登记|初始登记|登记未核准|初始备料方案|已分配)$"
 )
 NON_STATUS_HEADER = re.compile(r"日期|批次|编号|时间|序号|经办|班组|分厂|工段|登记人|复核人|核准人")
 STATUS_LIKE_HEADER = re.compile(r"状态|结论|标记|进度|批复|核准|审批")
 BOUNDARY = "。；;，,！？!?:：\n"
+
+
+def _registration_note(label: str, state: str) -> bool:
+    if state in {"已登记", "已分配", "初始备料方案"}:
+        return True
+    return (
+        norm(label) == "登记说明"
+        and re.fullmatch(r"[一-龥]{1,12}(?:组提报|班常规配置)", state) is not None
+        and not any(p.search(state) for p in (RISK, NONCURRENT, STATUS_MODAL))
+    )
 
 
 @dataclass(frozen=True)
@@ -267,8 +282,17 @@ def check(item: str, receipts: tuple[Evidence, ...], proposal: EventGraph) -> Ve
         # A proposal can deliberately truncate scope before a trailing condition.
         # Check the authorized subject row, not a proposer-selected substring.
         if n.kind in ("assign", "approve_register") and n.source == "text":
-            if MODAL.search(receipts[n.row].span.text[slice(*n.scope_span)]):
+            scope = ev.span.text[slice(*n.scope_span)]
+            if MODAL.search(scope) or DENIED.search(scope):
                 return fail("pending", "unresolved assignment condition")
+            for denial in DENIED.finditer(ev.span.text):
+                if not any(
+                    x.row == n.row and x.kind in ("excluded", "pending")
+                    and inside(x.scope_span, denial.span())
+                    and not inside(x.scope_span, n.cabinet_span)
+                    for x in proposal.nodes
+                ):
+                    return fail("pending", "unresolved denial outside scope")
         if (n.source == "table") != bool(ev.header or columns.SEP.search(ev.span.text)):
             return fail("table", "source mismatch")
         if n.source == "table":
@@ -277,6 +301,10 @@ def check(item: str, receipts: tuple[Evidence, ...], proposal: EventGraph) -> Ve
             value_ranges = columns.ranges(ev.span)
             header_ranges = columns.ranges(ev.header)
             values = [ev.span.text[slice(*s)] for s in value_ranges]
+            if n.kind in ("assign", "approve_register") and any(
+                DENIED.search(value) for value in values
+            ):
+                return fail("table", "denied assignment")
             if (
                 not value_ranges
                 or not header_ranges
@@ -334,17 +362,17 @@ def check(item: str, receipts: tuple[Evidence, ...], proposal: EventGraph) -> Ve
             ):
                 return fail("table", "non-status header cannot authorize status")
             state = values[status_index]
-            if status_hdr_role == "note" and not real_status_cols:
-                if norm(state) not in columns.ACTIVE:
-                    return fail("table", "note column lacks explicit active status")
             if n.kind == "register":
-                if not REGISTER_STATUS_WHITELIST.fullmatch(state.strip()):
+                if status_hdr_role == "note":
+                    if not _registration_note(status_hdr_lbl, state):
+                        return fail("table", "invalid registration note")
+                elif not REGISTER_STATUS_WHITELIST.fullmatch(state.strip()):
                     return fail("table", "invalid status value")
             elif (
-                not state
-                or state.isdigit()
-                or re.fullmatch(r"[A-Za-z0-9._-]{1,12}", state)
-                or STATUS_MODAL.search(state)
+                STATUS_MODAL.search(state)
+                or (norm(state) not in columns.ACTIVE and (
+                    not real_status_cols or not AUTHORIZED.fullmatch(state)
+                ))
             ):
                 return fail("table", "invalid status value")
             if n.kind not in ("assign", "approve_register", "register"):
@@ -371,4 +399,10 @@ def check(item: str, receipts: tuple[Evidence, ...], proposal: EventGraph) -> Ve
             ):
                 continue
             return fail("table", "statusless table cannot authorize a decision")
+    registered = {norm(n.cabinet) for n in proposal.nodes if n.kind == "register"}
+    if any(
+        n.kind == "approve_register" and norm(n.cabinet) not in registered
+        for n in proposal.nodes
+    ):
+        return fail("coverage", "approval lacks matching registration")
     return Verdict(True, "ok", "verified", proposal)

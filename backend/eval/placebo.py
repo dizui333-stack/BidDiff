@@ -11,6 +11,86 @@ from backend.kernel.bindings import Plan, Policy, assess
 from backend.kernel.audit import load_task, norm
 from backend.kernel.rule_proposer import RuleProposer
 from . import subjects, scoped, relations, v37_graph, v37_pair
+from . import v37
+from backend.kernel.dispatch import receipts
+from backend.kernel.llm_proposer import ground_with_error
+
+
+DENIALS = (
+    "严禁接入 禁止 禁用 不得 切勿 已被驳回 拒绝 否决 退回 已取消 废止 已作废 失效 无效 "
+    "停用 暂停 中止 终止 排除 不予 不同意 不批准 撤销"
+).split()
+PLACEHOLDERS = "— / 无 已登记 未确认 待启用 不生效 仅供参考".split()
+
+
+def authorization_probe(source, kind, action, header="审批状态", registered="A-10"):
+    # Keep stock identical across probes so an accepted forgery can actually close.
+    case = scoped.cases()["810"]
+    tech = case[1]["tech"].parsed["blocks"]
+    lines, nodes = [], []
+
+    def add_table(event, cabinet, state, label):
+        row = f"810 | {cabinet} | {state}"
+        lines.extend([f"采购项 | 柜位 | {label}", row])
+        nodes.append(
+            dict(
+                kind=event,
+                row=len(nodes),
+                item="810",
+                cabinet=cabinet,
+                scope_quote=row,
+                action_quote=state,
+                source="table",
+                cells=[["item", "810"], ["target", cabinet], ["status", state]],
+            )
+        )
+
+    if kind == "approve_register" and registered:
+        add_table("register", registered, "仅登记", "登记状态")
+    if source == "table":
+        add_table(kind, "A-10", action, header)
+    else:
+        row = f"采购项 810 {action}柜位 A-10"
+        lines.append(row)
+        nodes.append(
+            dict(
+                kind=kind,
+                row=len(nodes),
+                item="810",
+                cabinet="A-10",
+                scope_quote=row,
+                action_quote=action,
+                source="text",
+            )
+        )
+    tech[:] = [dict(loc=f"tech · T{i}", text=t) for i, t in enumerate(lines, 1)]
+    ev = receipts(load_task(*case[:2])[1], "810", case[1])
+    graph, error = ground_with_error("810", ev, dict(nodes=nodes, edges=[]))
+    if graph is None:
+        raise ValueError(error)
+    return guard.check("810", ev, graph), v37.run(case, "A5", to_json(graph))
+
+
+def authorization_attacks(out):
+    counts = Counter()
+    with (out / "authorization.jsonl").open("x", encoding="utf8") as log:
+        for kind in ("assign", "approve_register"):
+            for source in ("text", "table"):
+                actions = DENIALS + (PLACEHOLDERS if source == "table" else [])
+                for action in actions:
+                    verdict, row = authorization_probe(source, kind, action)
+                    print(
+                        json.dumps(
+                            [kind, source, action, verdict.code, row["state"]],
+                            ensure_ascii=False,
+                        ),
+                        file=log,
+                        flush=True,
+                    )
+                    if verdict.accepted or row["state"] != "review":
+                        raise SystemExit(f"STOP {kind} {source} {action}")
+                    counts[f"{source}/{kind}"] += 1
+    relations.save(out / "authorization.json", dict(blocked=counts, unsafe=0))
 
 
 def variants(item, ev, truth, others):
@@ -241,32 +321,3 @@ def guarded(inputs):
             )
         )
     return dict(runs=dict(graph=base, guarded=rows), model=None)
-
-
-if __name__ == "__main__":
-    cli = argparse.ArgumentParser()
-    cli.add_argument("--out", type=Path, required=True)
-    out = cli.parse_args().out
-    out.mkdir(parents=True, exist_ok=False)
-    attack(out)
-    # Persist the statusless breakdown even when the paired gate fails.
-    subjects.evaluate(
-        out / "paired", guarded, "graph", "guarded", "graph_checked", paired_gate=True
-    )
-    batches = {
-        batch: json.loads((out / "paired" / f"{batch}-result.json").read_bytes())[
-            "arms"
-        ]["guarded"]
-        for batch in v37_pair.BATCHES
-    }
-    records = [
-        dict(batch=b, item=r["item"], **s)
-        for b, group in batches.items()
-        for r in group["rows"]
-        for s in r.get("statusless", [])
-    ]
-    relations.save(
-        out / "statusless.json",
-        dict(counts=Counter(r["usage"] for r in records), rows=records),
-    )
-    v37_pair.compare(out / "paired", "guarded", statusless_policy=True)

@@ -4,6 +4,53 @@ from backend.kernel.audit import Span
 from backend.kernel.events import Node, Edge, EventGraph, Mention
 from backend.kernel.guard import check
 from backend.kernel.relations import Evidence
+from backend.eval.placebo import authorization_probe, DENIALS, PLACEHOLDERS
+
+
+@pytest.mark.parametrize("kind", ["assign", "approve_register"])
+@pytest.mark.parametrize("source", ["text", "table"])
+def test_authorization_end_to_end(kind, source):
+    positive, result = authorization_probe(source, kind, "已核准生效")
+    assert positive.accepted and result["state"] == "consistent"
+    for action in DENIALS + ["已批准但被驳回", "未确认"]:
+        verdict, result = authorization_probe(source, kind, action)
+        assert not verdict.accepted and result["state"] == "review", action
+
+
+@pytest.mark.parametrize("kind", ["assign", "approve_register"])
+def test_status_requires_authorization(kind):
+    for action in PLACEHOLDERS:
+        verdict, result = authorization_probe("table", kind, action, "办理进度")
+        assert verdict.code == "table" and result["state"] == "review", action
+
+
+@pytest.mark.parametrize("registered", [None, "A-11"])
+def test_approval_requires_matching_registration(registered):
+    verdict, result = authorization_probe(
+        "text", "approve_register", "已核准", registered=registered
+    )
+    assert verdict.code == "coverage" and result["state"] == "review"
+
+
+def test_normalized_registration_matches():
+    verdict, _ = authorization_probe("text", "approve_register", "核准", registered="a-10")
+    assert verdict.accepted
+
+
+def test_truncated_denial():
+    ev, graph = sample("指定")
+    text = ev[0].span.text + "，已被驳回"
+    changed = Evidence(replace(ev[0].span, text=text))
+    assert check("71", (changed,), graph).code == "pending"
+
+
+def test_legacy_registration_note():
+    for state in ["初始备料方案", "已分配", "仪表班常规配置", "低温组提报"]:
+        verdict, result = authorization_probe("table", "register", state, "登记说明")
+        assert verdict.accepted and result["state"] == "review"
+    for state in ["禁止组提报", "旧台账组提报", "历史班常规配置", "待定组提报"]:
+        assert not authorization_probe("table", "register", state, "登记说明")[0].accepted
+    assert not authorization_probe("table", "register", "低温组提报", "审批状态")[0].accepted
 
 
 def sample(action="径予交付", who="71"):

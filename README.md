@@ -38,13 +38,13 @@ flowchart LR
 | Batch | Exact passes | Cases |
 | --- | ---: | ---: |
 | Development | 21 | 24 |
-| V3.1 external | 18 | 24 |
+| V3.1 external | 19 | 24 |
 | V3.3 | 32 | 36 |
-| V3.4 | 34 | 36 |
+| V3.4 | 36 | 36 |
 | V3.5 | 28 | 48 |
-| **Total** | **133** | **168** |
+| **Total** | **136** | **168** |
 
-The system decided **79/168** cases automatically. All 79 matched the labels and evidence. The remaining 89 included review and unresolved outcomes. There were **0 false clearances** (predicted consistent when the label was different) and **0 model calls**. These are regression results on curated examples. They do not estimate production error rates.
+The system decided **82/168** cases automatically. All 82 matched the labels and evidence. The remaining 86 included review and unresolved outcomes. There were **0 false clearances** (predicted consistent when the label was different) and **0 model calls**. These are regression results on curated examples. They do not estimate production error rates.
 
 ## Quickstart
 

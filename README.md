@@ -1,5 +1,7 @@
 # BidDiff
 
+[![Offline CI](https://github.com/dizui333-stack/BidDiff/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dizui333-stack/BidDiff/actions/workflows/ci.yml)
+
 **Trace a changed requirement to the material that will actually ship.** BidDiff checks consistency across Chinese procurement records and returns the evidence chain behind each decision.
 
 ## Problem

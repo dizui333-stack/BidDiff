@@ -1,0 +1,24 @@
+810 consistent N1 T1 S2 S10
+811 consistent N2 T2 S3 S11
+812 inconsistent N3 T3 S4 S12
+813 review N4 T4
+814 review N5 T5
+815 ambiguous N6 T6 T7
+816 inconsistent N7 T8 S8 S16
+817 review N8 T9 T10
+820 consistent N1 T1 S2 S10
+821 consistent N2 T2 R2 D2 S3 S11
+822 consistent N3 T3 S4 S12
+823 review N4 T4
+824 review N5 T5
+825 review N6 T6
+826 consistent N7 T7 R3 S2 S10
+827 inconsistent N8 T8 S9 S17
+830 consistent N1 T1 S2 S10
+831 consistent N2 T2 S3 S11
+832 inconsistent N3 T3 S4 S12
+833 review N4 T4
+834 ambiguous N5 T5 T6
+835 consistent N6 T7 S7 S15
+836 inconsistent N7 T8 R2 D2 S4 S12
+837 inconsistent N8 T9 S9 S17

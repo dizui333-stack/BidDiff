@@ -1,0 +1,36 @@
+492031 review N1 T3
+603845 consistent N2 T2 R9 D2 S13 S24
+715209 inconsistent N3 T6 R14 R3 S10 S25
+159374 ambiguous N4 T4 T8
+527908 consistent N5 T1 R12 S6 S17
+884120 inconsistent N6 T12 R4 D3 R15 S8 S18
+308412 consistent N7 T11 S15 S22
+264851 review N8 T13 T20
+940163 inconsistent N9 T14 R7 R2 R5 S9 S21
+852604 ambiguous N10 T15 T21
+418736 consistent N11 T22 R11 S16 S29
+735912 inconsistent N12 T18 R8 S2 S26
+356490 inconsistent N1 T18 S11 S17
+190482 consistent N2 T2 S14 S26
+905318 ambiguous N3 T3 T19
+673104 inconsistent N4 T13 R7 S2 S16
+824015 consistent N5 T6 R3 D4 R9 S10 S19
+784150 review N6 T15 T20
+239576 inconsistent N7 T12 R11 S12 S21
+461927 consistent N8 T1 R2 R10 S3 S22
+548291 review N9 T10
+317640 inconsistent N10 T11 R4 D2 S7 S18
+509714 ambiguous N11 T7 T21
+612839 consistent N12 T22 R13 R8 R6 S8 S15
+719045 inconsistent N1 T3 R7 D4 S11 S22
+207634 review N2 T4
+862390 consistent N3 T1 R10 S3 S20
+138472 ambiguous N4 T9 T18
+441208 consistent N5 T10 R6 S14 S15
+813054 inconsistent N6 T14 R8 S9 S17
+570846 review N7 T2 T17
+983512 inconsistent N8 T11 S7 S25
+726419 consistent N9 T21 R12 S5 S19
+294603 ambiguous N10 T8 T19
+395127 inconsistent N11 T20 R11 R2 S4 S23
+654981 consistent N12 T6 R3 D3 R5 R4 S10 S21
